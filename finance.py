@@ -9,7 +9,7 @@ from technews.market import (
     collect_configured_markets,
     render_market_report,
 )
-from technews.notifier import NotificationError, send_to_serverchan
+from technews.notifier import NotificationError, send_to_feishu
 
 
 def _shanghai_time(now: datetime | None) -> datetime:
@@ -21,16 +21,23 @@ def _shanghai_time(now: datetime | None) -> datetime:
 
 
 def run(
-    sendkey: str,
+    webhook_url: str,
     now: datetime | None = None,
-    notifier: Callable[[str, str, str], None] = send_to_serverchan,
-    results: tuple[MarketResult, ...] | None = None,
+    session: requests.Session | None = None,
+    notifier: Callable[[str, str, str], None] = send_to_feishu,
+    results: tuple[NewsSourceResult, ...] | None = None,
     summarizer: Callable[[str, str], str | None] = configured_summary,
 ) -> int:
-    """Build and send the finance report, returning a process exit code."""
-    if not sendkey or not sendkey.strip():
-        print("错误：未配置 SERVERCHAN_SENDKEY。")
+    if not webhook_url or not webhook_url.strip():
+        print("错误：未配置 FEISHU_WEBHOOK_URL。")
         return 2
+    # ... 中间抓取、渲染、AI 摘要逻辑保持不变 ...
+    try:
+        notifier(webhook_url, title, content)
+    except NotificationError as error:
+        print(f"推送失败：{error}")
+        return 1
+    # ...
 
     report_time = _shanghai_time(now)
     if results is None:
@@ -64,7 +71,12 @@ def run(
 
 
 def main() -> int:
-    return run(os.environ.get("SERVERCHAN_SENDKEY", ""))
+    webhook_url = os.environ.get("FEISHU_WEBHOOK_URL", "")
+    secret = os.environ.get("FEISHU_BOT_SECRET", "")
+    return run(
+        webhook_url,
+        notifier=lambda url, t, c: send_to_feishu(url, t, c, secret=secret, template="blue"),
+    )
 
 
 if __name__ == "__main__":
